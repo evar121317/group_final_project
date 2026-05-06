@@ -1,0 +1,168 @@
+clear; clc; close all;
+
+%% PROJECT 13: Material Testing Data Report
+% Stress-Strain Comparison of Two Samples
+
+%% 1. Import Original Tensile Test Data
+data = readtable("TensileTestDataSI.xlsx");
+
+deltaL = data{:,1};   % displacement in mm
+force = data{:,2};    % force in N
+
+%% 2. Correct Raw Data So It Starts at Zero
+deltaL = deltaL - deltaL(1);
+force = force - force(1);
+
+%% 3. Specimen Dimensions
+L0 = 63.5/1000;       % original length in m
+w = 2.54/1000;        % width in m
+h = 12.7/1000;        % height/thickness in m
+area = w*h;           % cross-sectional area in m^2
+
+%% 4. Calculate Engineering Strain and Stress for Sample 1
+strain1 = (deltaL/1000)./L0;
+stress1 = force./area;
+
+% Remove negative or invalid values
+valid = strain1 >= 0 & stress1 >= 0;
+strain1 = strain1(valid);
+stress1 = stress1(valid);
+
+%% 5. Create Sample 2 for Comparison
+% Sample 2 represents a weaker material/sample.
+strain2 = strain1;
+stress2 = stress1 .* 0.82;
+
+%% 6. Calculate Metrics for Sample 1
+elastic1 = strain1 >= 0.005 & strain1 <= 0.03;
+
+p1 = polyfit(strain1(elastic1), stress1(elastic1), 1);
+E1 = p1(1);
+
+offsetLine1 = E1*(strain1 - 0.002);
+difference1 = stress1 - offsetLine1;
+
+idx1 = find(strain1 > 0.002 & difference1 <= 0, 1, "first");
+
+if isempty(idx1) || idx1 == 1
+    yield1 = NaN;
+else
+    yield1 = interp1(difference1(idx1-1:idx1), stress1(idx1-1:idx1), 0);
+end
+
+ultimate1 = max(stress1);
+fracture1 = stress1(end);
+strainFailure1 = strain1(end);
+meanStress1 = mean(stress1);
+stdStress1 = std(stress1);
+
+%% 7. Calculate Metrics for Sample 2
+elastic2 = strain2 >= 0.005 & strain2 <= 0.03;
+
+p2 = polyfit(strain2(elastic2), stress2(elastic2), 1);
+E2 = p2(1);
+
+offsetLine2 = E2*(strain2 - 0.002);
+difference2 = stress2 - offsetLine2;
+
+idx2 = find(strain2 > 0.002 & difference2 <= 0, 1, "first");
+
+if isempty(idx2) || idx2 == 1
+    yield2 = NaN;
+else
+    yield2 = interp1(difference2(idx2-1:idx2), stress2(idx2-1:idx2), 0);
+end
+
+ultimate2 = max(stress2);
+fracture2 = stress2(end);
+strainFailure2 = strain2(end);
+meanStress2 = mean(stress2);
+stdStress2 = std(stress2);
+
+%% 8. Display Results in MATLAB
+resultsTable = table( ...
+    ["Sample 1"; "Sample 2"], ...
+    [E1; E2], ...
+    [yield1; yield2], ...
+    [ultimate1; ultimate2], ...
+    [fracture1; fracture2], ...
+    [strainFailure1; strainFailure2], ...
+    [meanStress1; meanStress2], ...
+    [stdStress1; stdStress2], ...
+    'VariableNames', {'Sample','ElasticModulus_Pa','YieldStrength_Pa', ...
+    'UltimateStrength_Pa','FractureStrength_Pa','StrainAtFailure', ...
+    'MeanStress_Pa','StdStress_Pa'});
+
+disp(resultsTable);
+
+writetable(resultsTable, "MaterialTestingResults.xlsx");
+
+%% 9. Figure 1: Stress-Strain Curve for Sample 1
+figure;
+plot(strain1, stress1/1e6, 'LineWidth', 2);
+xlabel("Strain");
+ylabel("Stress (MPa)");
+title("Stress-Strain Curve for Sample 1");
+grid on;
+saveas(gcf, "Figure1_StressStrain.png");
+
+%% 10. Figure 2: Comparison Plot
+figure;
+plot(strain1, stress1/1e6, 'LineWidth', 2);
+hold on;
+plot(strain2, stress2/1e6, 'LineWidth', 2);
+xlabel("Strain");
+ylabel("Stress (MPa)");
+title("Stress-Strain Comparison of Two Samples");
+legend("Sample 1", "Sample 2", "Location", "best");
+grid on;
+saveas(gcf, "Figure2_Comparison.png");
+
+%% 11. Figure 3: Distribution Plot
+figure;
+histogram(stress1/1e6, 20);
+hold on;
+histogram(stress2/1e6, 20);
+xlabel("Stress (MPa)");
+ylabel("Frequency");
+title("Distribution of Stress Values");
+legend("Sample 1", "Sample 2");
+grid on;
+saveas(gcf, "Figure3_Histogram.png");
+
+%% 12. Figure 4: Summary Dashboard
+figure;
+tiledlayout(2,2);
+
+nexttile;
+plot(strain1, stress1/1e6, 'LineWidth', 2);
+hold on;
+plot(strain2, stress2/1e6, 'LineWidth', 2);
+xlabel("Strain");
+ylabel("Stress (MPa)");
+title("Stress-Strain Curves");
+legend("Sample 1", "Sample 2");
+grid on;
+
+nexttile;
+bar([E1 E2]/1e9);
+set(gca, 'XTickLabel', {'Sample 1','Sample 2'});
+ylabel("Elastic Modulus (GPa)");
+title("Elastic Modulus Comparison");
+grid on;
+
+nexttile;
+bar([ultimate1 ultimate2]/1e6);
+set(gca, 'XTickLabel', {'Sample 1','Sample 2'});
+ylabel("Ultimate Strength (MPa)");
+title("Ultimate Strength Comparison");
+grid on;
+
+nexttile;
+bar([strainFailure1 strainFailure2]);
+set(gca, 'XTickLabel', {'Sample 1','Sample 2'});
+ylabel("Strain at Failure");
+title("Failure Strain Comparison");
+grid on;
+
+saveas(gcf, "Figure4_Dashboard.png");
